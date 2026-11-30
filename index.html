@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SavePassword - Quản Lý Mật Khẩu Bảo Mật Cao</title>
+    <!-- Font & Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <!-- SheetJS để xuất Excel (.xlsx) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- MÀN HÌNH ĐĂNG NHẬP / TẠO VAULT -->
+    <div id="auth-screen" class="auth-container">
+        <div class="auth-box">
+            <div class="logo">
+                <i class="fa-solid fa-shield-halved"></i>
+                <h1>SavePassword</h1>
+                <p>Mã hóa chuẩn AES-256-GCM & PBKDF2-SHA256</p>
+            </div>
+
+            <!-- Tabs chuyển đổi Tạo mới / Mở Vault -->
+            <div class="auth-tabs">
+                <button class="tab-btn active" data-tab="open-vault">Mở Vault Có Sẵn</button>
+                <button class="tab-btn" data-tab="create-vault">Tạo Vault Mới</button>
+                <button class="tab-btn" data-tab="recover-vault">Khôi Phục (Recovery Key)</button>
+            </div>
+
+            <!-- Form Mở Vault -->
+            <div id="open-vault" class="tab-content active">
+                <div class="form-group">
+                    <label>Chọn file Vault (.json)</label>
+                    <button type="button" id="btn-open-fsa" class="btn-primary full-width mb-2" title="Khuyên dùng trên Chrome/Edge để tự động lưu mọi thay đổi">
+                        <i class="fa-solid fa-folder-open"></i> Mở File Vault (Tự động lưu trực tiếp - Chrome/Edge)
+                    </button>
+                    <div class="file-drop-area" id="drop-area">
+                        <i class="fa-solid fa-file-shield"></i>
+                        <span id="selected-file-name">Hoặc chọn file thủ công (Firefox / Safari / Mobile)</span>
+                        <input type="file" id="vault-file-input" accept=".json" hidden>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Master Password</label>
+                    <div class="input-with-icon">
+                        <input type="password" id="login-master-pass" placeholder="Nhập mật khẩu chính...">
+                        <i class="fa-solid fa-eye toggle-pass" data-target="#login-master-pass"></i>
+                    </div>
+                </div>
+                <button id="btn-unlock-vault" class="btn-primary full-width">
+                    <i class="fa-solid fa-lock-open"></i> Giải Mã & Mở Vault
+                </button>
+            </div>
+
+            <!-- Form Tạo Vault Mới -->
+            <div id="create-vault" class="tab-content">
+                <div class="form-group">
+                    <label>Tên Vault</label>
+                    <input type="text" id="new-vault-name" value="MyPersonalVault" placeholder="Ví dụ: CongViec_Vault">
+                </div>
+                <div class="form-group">
+                    <label>Tạo Master Password (Tối thiểu 8 ký tự)</label>
+                    <div class="input-with-icon">
+                        <input type="password" id="new-master-pass" placeholder="Nhập mật khẩu mạnh...">
+                        <i class="fa-solid fa-eye toggle-pass" data-target="#new-master-pass"></i>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Xác nhận Master Password</label>
+                    <input type="password" id="confirm-master-pass" placeholder="Nhập lại mật khẩu...">
+                </div>
+                <button id="btn-create-vault" class="btn-primary full-width">
+                    <i class="fa-solid fa-plus-circle"></i> Khởi Tạo & Chọn Nơi Lưu File Vault
+                </button>
+            </div>
+
+            <!-- Form Khôi Phục Bằng Recovery Key -->
+            <div id="recover-vault" class="tab-content">
+                <div class="form-group">
+                    <label>Chọn file Vault (.json)</label>
+                    <input type="file" id="recover-file-input" accept=".json" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>Nhập Recovery Key (24 ký tự)</label>
+                    <input type="text" id="input-recovery-key" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
+                </div>
+                <div class="form-group">
+                    <label>Đặt Master Password Mới</label>
+                    <input type="password" id="recover-new-pass" placeholder="Mật khẩu mới sau khi khôi phục...">
+                </div>
+                <button id="btn-recover-vault" class="btn-warning full-width">
+                    <i class="fa-solid fa-key"></i> Khôi Phục & Đặt Lại Mật Khẩu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MÀN HÌNH QUẢN LÝ CHÍNH (DASHBOARD) -->
+    <div id="app-screen" class="app-container hidden">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span id="display-vault-name">SavePassword</span>
+            </div>
+
+            <nav class="category-nav">
+                <div class="nav-title">DANH MỤC</div>
+                <ul>
+                    <li class="active" data-category="All"><i class="fa-solid fa-layer-group"></i> Tất cả <span class="badge" id="count-All">0</span></li>
+                    <li data-category="Server"><i class="fa-solid fa-server"></i> Server <span class="badge" id="count-Server">0</span></li>
+                    <li data-category="Database"><i class="fa-solid fa-database"></i> Database <span class="badge" id="count-Database">0</span></li>
+                    <li data-category="Website"><i class="fa-solid fa-globe"></i> Website <span class="badge" id="count-Website">0</span></li>
+                    <li data-category="Email"><i class="fa-solid fa-envelope"></i> Email <span class="badge" id="count-Email">0</span></li>
+                    <li data-category="Software"><i class="fa-solid fa-laptop-code"></i> Software <span class="badge" id="count-Software">0</span></li>
+                </ul>
+            </nav>
+
+            <div class="sidebar-tools">
+                <div class="nav-title">LƯU TRỮ & SAO LƯU</div>
+                <button id="btn-save-direct" class="tool-btn success" title="Ghi đè trực tiếp vào file trên máy (Chrome/Edge)">
+                    <i class="fa-solid fa-floppy-disk"></i> Lưu trực tiếp File
+                </button>
+                <button id="btn-backup-json" class="tool-btn" title="Tải xuống bản sao lưu JSON đã mã hóa">
+                    <i class="fa-solid fa-download"></i> Backup JSON Mã Hóa
+                </button>
+                <button id="btn-import-merge" class="tool-btn" title="Gộp dữ liệu từ một file JSON khác">
+                    <i class="fa-solid fa-file-import"></i> Import / Đồng bộ JSON
+                </button>
+                <input type="file" id="import-json-input" accept=".json" hidden>
+                <button id="btn-export-excel" class="tool-btn" title="Xuất dữ liệu giải mã ra Excel">
+                    <i class="fa-solid fa-file-excel"></i> Xuất Excel (.xlsx)
+                </button>
+                <button id="btn-show-recovery" class="tool-btn" title="Xem lại mã khôi phục">
+                    <i class="fa-solid fa-key"></i> Xem Recovery Key
+                </button>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="auto-lock-status">
+                    <i class="fa-solid fa-clock"></i> Tự khóa sau: <span id="lock-timer">05:00</span>
+                </div>
+                <button id="btn-lock-now" class="btn-danger full-width">
+                    <i class="fa-solid fa-lock"></i> Khóa Vault Ngay
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="topbar">
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="search-input" placeholder="Tìm kiếm theo tiêu đề, username, URL, ghi chú...">
+                </div>
+                <div class="topbar-actions">
+                    <span id="file-sync-status" class="status-badge offline" title="Trạng thái kết nối file">
+                        <i class="fa-solid fa-circle"></i> Chưa liên kết file (Nhớ tải Backup)
+                    </span>
+                    <button id="btn-add-account" class="btn-primary">
+                        <i class="fa-solid fa-plus"></i> Thêm Tài Khoản
+                    </button>
+                </div>
+            </header>
+
+            <!-- Bảng dữ liệu tài khoản -->
+            <div class="content-body">
+                <div class="table-responsive">
+                    <table class="vault-table">
+                        <thead>
+                            <tr>
+                                <th>Danh mục</th>
+                                <th>Tiêu đề / Dịch vụ</th>
+                                <th>Username / Email</th>
+                                <th>Password</th>
+                                <th>URL / Host</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="account-list">
+                            <!-- Dữ liệu render bằng jQuery -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="empty-state" class="empty-state hidden">
+                    <i class="fa-solid fa-folder-open"></i>
+                    <p>Chưa có tài khoản nào trong danh mục này.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL THÊM / SỬA TÀI KHOẢN -->
+    <div id="account-modal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modal-title">Thêm Tài Khoản Mới</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="acc-id">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Danh mục *</label>
+                        <select id="acc-category">
+                            <option value="Server">Server</option>
+                            <option value="Database">Database</option>
+                            <option value="Website" selected>Website</option>
+                            <option value="Email">Email</option>
+                            <option value="Software">Software</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Tiêu đề / Tên dịch vụ *</label>
+                        <input type="text" id="acc-title" placeholder="VD: AWS Production, Gmail Chính...">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>URL / IP / Host</label>
+                    <input type="text" id="acc-url" placeholder="VD: https://example.com hoặc 192.168.1.1:22">
+                </div>
+
+                <div class="form-group">
+                    <label>Username / Tài khoản *</label>
+                    <input type="text" id="acc-username" placeholder="root, admin@domain.com...">
+                </div>
+
+                <div class="form-group">
+                    <label>Password *</label>
+                    <div class="input-with-icon">
+                        <input type="password" id="acc-password" placeholder="Nhập hoặc tạo mật khẩu ngẫu nhiên">
+                        <i class="fa-solid fa-eye toggle-pass" data-target="#acc-password"></i>
+                    </div>
+                    <!-- Bộ sinh mật khẩu ngẫu nhiên -->
+                    <div class="password-generator">
+                        <div class="gen-controls">
+                            <label>Độ dài: <span id="len-val">16</span></label>
+                            <input type="range" id="gen-length" min="8" max="64" value="16">
+                            <label><input type="checkbox" id="gen-upper" checked> A-Z</label>
+                            <label><input type="checkbox" id="gen-num" checked> 0-9</label>
+                            <label><input type="checkbox" id="gen-sym" checked> !@#$</label>
+                            <button type="button" id="btn-generate-pass" class="btn-small">
+                                <i class="fa-solid fa-arrows-rotate"></i> Tạo ngẫu nhiên
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Ghi chú bảo mật (Port, SSH Key, Câu hỏi bí mật...)</label>
+                    <textarea id="acc-notes" rows="3" placeholder="Thông tin bổ sung..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary close-modal">Hủy</button>
+                <button id="btn-save-account" class="btn-primary">Lưu Tài Khoản</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL HIỂN THỊ RECOVERY KEY -->
+    <div id="recovery-modal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fa-solid fa-triangle-exclamation text-warning"></i> Mã Khôi Phục (Recovery Key)</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Hãy lưu mã này ở nơi an toàn (in ra giấy hoặc cất vào két sắt). Nếu bạn quên <strong>Master Password</strong>, đây là <strong>cách duy nhất</strong> để giải mã lại Vault của bạn.</p>
+                <div class="recovery-box" id="display-recovery-key">XXXX-XXXX-XXXX-XXXX-XXXX-XXXX</div>
+                <button id="btn-copy-recovery" class="btn-secondary full-width mt-2">
+                    <i class="fa-solid fa-copy"></i> Copy Recovery Key
+                </button>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-primary close-modal">Tôi Đã Lưu Mã Này</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST THÔNG BÁO -->
+    <div id="toast-container"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
